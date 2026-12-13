@@ -108,7 +108,8 @@ resource "azurerm_application_gateway" "application_gateway" {
   # ---------------------------------------------------
 
   backend_address_pool {
-    name = var.backend_address_pool_name
+    name         = var.backend_address_pool_name
+    ip_addresses = var.backend_address_pool_ip_addresses
   }
 
   # ---------------------------------------------------

@@ -170,7 +170,7 @@ module "web_spoke_network" {
   address_space         = var.web_vnet_address_space
   subnet_name           = var.web_subnet_name
   subnet_address_prefix = var.web_subnet_address_prefix
-  dns_servers           = [module.hub_firewall.firewall_private_ip]
+  #dns_servers           = [module.hub_firewall.firewall_private_ip]
 
   tags = merge(local.common_tags, {
     Tier         = "Web"
@@ -188,7 +188,7 @@ module "app_spoke_network" {
   name                = "vnet-${local.naming_prefix}-app"
   location            = var.location
   resource_group_name = module.app_resource_group.name
-  dns_servers         = [module.hub_firewall.firewall_private_ip]
+  #dns_servers         = [module.hub_firewall.firewall_private_ip]
 
   address_space = var.app_vnet_address_space
   subnets       = var.app_subnets
@@ -209,7 +209,7 @@ module "db_spoke_network" {
   name                = "vnet-${local.naming_prefix}-db"
   location            = var.location
   resource_group_name = module.db_resource_group.name
-  dns_servers         = [module.hub_firewall.firewall_private_ip]
+  #dns_servers         = [module.hub_firewall.firewall_private_ip]
 
   address_space         = var.db_vnet_address_space
   subnet_name           = var.db_subnet_name
@@ -484,10 +484,6 @@ module "db_route_table" {
 # Azure SQL Database and Private Connectivity
 # ---------------------------------------------------
 
-# ---------------------------------------------------
-# Azure SQL Database and Private Connectivity
-# ---------------------------------------------------
-
 module "sql_database" {
   source = "./modules/sql-database"
 
@@ -650,7 +646,8 @@ module "application_gateway" {
 
   subnet_id = module.hub_network.subnet_ids["ApplicationGatewaySubnet"]
 
-  backend_address_pool_name = "bepool-${local.naming_prefix}-web"
+  backend_address_pool_name         = "bepool-${local.naming_prefix}-web"
+  backend_address_pool_ip_addresses = local.web_vmss_private_ip_addresses
 
   tags = merge(local.common_tags, {
     Tier         = "Network"
@@ -698,9 +695,9 @@ module "web_vmss" {
   subnet_id = module.web_spoke_network.web_subnet_id
 
   # Connect Web VMSS to Hub Application Gateway
-  application_gateway_backend_address_pool_ids = [
-    module.application_gateway.backend_address_pool_id
-  ]
+  #application_gateway_backend_address_pool_ids = [
+  #  module.application_gateway.backend_address_pool_id
+  #]
 
   # No Internal Load Balancer for Web VMSS
   load_balancer_backend_address_pool_ids = []
@@ -712,14 +709,26 @@ module "web_vmss" {
   admin_password = var.vm_admin_password
 
   depends_on = [
-    module.web_nsg,
-    module.app_vmss
+    module.web_nsg
   ]
 
   tags = merge(local.common_tags, {
     Tier         = "Web"
     ResourceType = "VirtualMachineScaleSet"
   })
+}
+
+# ---------------------------------------------------
+# Read Web VMSS Instance Private IP Addresses
+# ---------------------------------------------------
+
+data "azurerm_virtual_machine_scale_set" "web" {
+  name                = "vmss-${local.naming_prefix}-web"
+  resource_group_name = module.web_resource_group.name
+
+  depends_on = [
+    module.web_vmss
+  ]
 }
 
 # ---------------------------------------------------

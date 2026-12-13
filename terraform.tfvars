@@ -140,7 +140,7 @@ azure_monitor_destination_fqdns = [
 
 #Vault name endpoint
 key_vault_destination_fqdns = [
-  "kv-hs-dev-krc-security.vault.azure.net"
+  "kv-dev-krc-security.vault.azure.net"
 ]
 
 outbound_source_addresses = [

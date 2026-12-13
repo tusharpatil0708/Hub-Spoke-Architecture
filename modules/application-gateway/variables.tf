@@ -58,3 +58,9 @@ variable "tags" {
   description = "Resource tags"
   type        = map(string)
 }
+
+variable "backend_address_pool_ip_addresses" {
+  description = "Private IP addresses of Web VMSS instances"
+  type        = list(string)
+  default     = []
+}

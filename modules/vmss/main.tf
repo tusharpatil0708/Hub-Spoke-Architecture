@@ -68,6 +68,12 @@ resource "azurerm_linux_virtual_machine_scale_set" "vmss" {
     type = "SystemAssigned"
   }
 
+  lifecycle {
+    ignore_changes = [
+      instances
+    ]
+  }
+
   # ---------------------------------------------------
   # Boot Diagnostics
   # ---------------------------------------------------

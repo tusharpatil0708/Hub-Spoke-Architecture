@@ -231,3 +231,9 @@ variable "application_gateway_health_probe_path" {
   description = "Health endpoint path on the Web VMSS"
   type        = string
 }
+
+variable "alert_email" {
+  description = "Email receiver for Azure Monitor alerts"
+  type        = string
+  sensitive   = true
+}

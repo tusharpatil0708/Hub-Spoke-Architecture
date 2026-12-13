@@ -4,9 +4,7 @@ locals {
   # Project Naming Configuration
   # --------------------------------
 
-  project_code = "hs"
-
-  naming_prefix = "${local.project_code}-${var.environment}-${var.region_code}"
+  naming_prefix = "${var.environment}-${var.region_code}"
 
   # --------------------------------
   # Common Resource Tags
@@ -27,9 +25,7 @@ locals {
 }
 
 locals {
-  alert_email = trimspace(
-    regex("(?m)^ALERT_EMAIL=(.+)$", file("${path.root}/.env"))[0]
-  )
+  alert_email = var.alert_email
 }
 
 locals {
@@ -82,6 +78,15 @@ locals {
   app_db_driver = "ODBC Driver 18 for SQL Server"
 
   # --------------------------------
+  # Web VMSS Private IP Addresses
+  # --------------------------------
+
+  web_vmss_private_ip_addresses = flatten([
+    for instance in data.azurerm_virtual_machine_scale_set.web.instances :
+    instance.private_ip_addresses
+  ])
+
+  # --------------------------------
   # Key Vault Secret Names
   # --------------------------------
 
@@ -115,3 +120,4 @@ locals {
     }
   )
 }
+
