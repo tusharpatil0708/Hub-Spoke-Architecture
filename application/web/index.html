@@ -1,0 +1,431 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Azure Product Manager</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px 16px;
+            font-family: Arial, sans-serif;
+            background: #f3f6fb;
+            color: #243247;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: auto;
+        }
+
+        h1 {
+            color: #1769aa;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: #64748b;
+            margin-bottom: 25px;
+        }
+
+        .card {
+            background: white;
+            padding: 22px;
+            margin-bottom: 22px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+        }
+
+        label {
+            display: block;
+            margin: 14px 0 6px;
+            font-weight: bold;
+        }
+
+        input, textarea {
+            width: 100%;
+            padding: 11px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        textarea {
+            min-height: 85px;
+            resize: vertical;
+        }
+
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 12px 6px 0 0;
+            font-size: 14px;
+        }
+
+        .primary {
+            background: #1769aa;
+            color: white;
+        }
+
+        .secondary {
+            background: #64748b;
+            color: white;
+        }
+
+        .edit {
+            background: #e5a000;
+            color: white;
+        }
+
+        .delete {
+            background: #dc3545;
+            color: white;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .status {
+            margin: 12px 0;
+            padding: 10px;
+            border-radius: 6px;
+            display: none;
+        }
+
+        .success {
+            display: block;
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .error {
+            display: block;
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            padding: 13px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+        }
+
+        th {
+            background: #f1f5f9;
+        }
+
+        .empty {
+            text-align: center;
+            color: #64748b;
+            padding: 25px;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 18px 10px;
+            }
+
+            .card {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Azure Product Manager</h1>
+        <p class="subtitle">
+            Manage products using the Azure Hub-and-Spoke application.
+        </p>
+
+        <div class="card">
+            <h2 id="formTitle">Add Product</h2>
+
+            <form id="productForm">
+                <input type="hidden" id="productId">
+
+                <label for="name">Product Name</label>
+                <input
+                    type="text"
+                    id="name"
+                    placeholder="Enter product name"
+                    required
+                >
+
+                <label for="description">Description</label>
+                <textarea
+                    id="description"
+                    placeholder="Enter product description"
+                    required
+                ></textarea>
+
+                <button type="submit" class="primary" id="saveButton">
+                    Add Product
+                </button>
+
+                <button
+                    type="button"
+                    class="secondary"
+                    id="cancelButton"
+                    hidden
+                >
+                    Cancel
+                </button>
+            </form>
+
+            <div id="statusMessage" class="status" role="status"></div>
+        </div>
+
+        <div class="card">
+            <h2>Product Inventory</h2>
+
+            <p id="productCount">Loading products...</p>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Description</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="productTable">
+                        <tr>
+                            <td colspan="4" class="empty">
+                                Loading products...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = "/api/products";
+
+        const productForm = document.getElementById("productForm");
+        const productId = document.getElementById("productId");
+        const nameInput = document.getElementById("name");
+        const descriptionInput = document.getElementById("description");
+        const productTable = document.getElementById("productTable");
+        const productCount = document.getElementById("productCount");
+        const statusMessage = document.getElementById("statusMessage");
+        const formTitle = document.getElementById("formTitle");
+        const saveButton = document.getElementById("saveButton");
+        const cancelButton = document.getElementById("cancelButton");
+
+        function showMessage(message, type) {
+            statusMessage.textContent = message;
+            statusMessage.className = "status " + type;
+        }
+
+        function clearMessage() {
+            statusMessage.textContent = "";
+            statusMessage.className = "status";
+        }
+
+        async function apiRequest(url, options = {}) {
+            const response = await fetch(url, {
+                ...options,
+                headers: {
+                    "Content-Type": "application/json",
+                    ...options.headers
+                }
+            });
+
+            const text = await response.text();
+            let result = {};
+
+            try {
+                result = text ? JSON.parse(text) : {};
+            } catch {
+                throw new Error("The API returned an invalid response.");
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    result.message ||
+                    result.error ||
+                    `Request failed with HTTP ${response.status}`
+                );
+            }
+
+            return result;
+        }
+
+        async function loadProducts() {
+            productTable.innerHTML =
+                '<tr><td colspan="4" class="empty">Loading products...</td></tr>';
+
+            try {
+                const result = await apiRequest(API);
+                const products = result.data || [];
+
+                productCount.textContent =
+                    `Total Products: ${result.count ?? products.length}`;
+
+                productTable.innerHTML = "";
+
+                if (products.length === 0) {
+                    productTable.innerHTML =
+                        '<tr><td colspan="4" class="empty">No products found.</td></tr>';
+                    return;
+                }
+
+                products.forEach(product => {
+                    const row = document.createElement("tr");
+
+                    const idCell = document.createElement("td");
+                    idCell.textContent = product.id;
+
+                    const nameCell = document.createElement("td");
+                    nameCell.textContent = product.name;
+
+                    const descriptionCell = document.createElement("td");
+                    descriptionCell.textContent = product.description;
+
+                    const actionsCell = document.createElement("td");
+
+                    const editButton = document.createElement("button");
+                    editButton.textContent = "Edit";
+                    editButton.className = "edit";
+                    editButton.addEventListener("click", () => editProduct(product));
+
+                    const deleteButton = document.createElement("button");
+                    deleteButton.textContent = "Delete";
+                    deleteButton.className = "delete";
+                    deleteButton.addEventListener("click", () => deleteProduct(product.id));
+
+                    actionsCell.append(editButton, deleteButton);
+                    row.append(idCell, nameCell, descriptionCell, actionsCell);
+
+                    productTable.appendChild(row);
+                });
+            } catch (error) {
+                productCount.textContent = "Unable to load products.";
+                productTable.innerHTML =
+                    '<tr><td colspan="4" class="empty">Failed to load products.</td></tr>';
+
+                showMessage(error.message, "error");
+            }
+        }
+
+        function editProduct(product) {
+            productId.value = product.id;
+            nameInput.value = product.name;
+            descriptionInput.value = product.description;
+
+            formTitle.textContent = "Update Product";
+            saveButton.textContent = "Update Product";
+            cancelButton.hidden = false;
+
+            clearMessage();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function resetForm() {
+            productForm.reset();
+            productId.value = "";
+
+            formTitle.textContent = "Add Product";
+            saveButton.textContent = "Add Product";
+            cancelButton.hidden = true;
+        }
+
+        cancelButton.addEventListener("click", () => {
+            resetForm();
+            clearMessage();
+        });
+
+        productForm.addEventListener("submit", async event => {
+            event.preventDefault();
+            clearMessage();
+
+            const id = productId.value;
+
+            const payload = {
+                name: nameInput.value.trim(),
+                description: descriptionInput.value.trim()
+            };
+
+            if (!payload.name || !payload.description) {
+                showMessage("Please enter both product name and description.", "error");
+                return;
+            }
+
+            saveButton.disabled = true;
+
+            try {
+                if (id) {
+                    await apiRequest(`${API}/${encodeURIComponent(id)}`, {
+                        method: "PUT",
+                        body: JSON.stringify(payload)
+                    });
+
+                    showMessage("Product updated successfully.", "success");
+                } else {
+                    await apiRequest(API, {
+                        method: "POST",
+                        body: JSON.stringify(payload)
+                    });
+
+                    showMessage("Product created successfully.", "success");
+                }
+
+                resetForm();
+                await loadProducts();
+            } catch (error) {
+                showMessage(error.message, "error");
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+
+        async function deleteProduct(id) {
+            if (!confirm(`Are you sure you want to delete product ${id}?`)) {
+                return;
+            }
+
+            clearMessage();
+
+            try {
+                await apiRequest(`${API}/${encodeURIComponent(id)}`, {
+                    method: "DELETE"
+                });
+
+                showMessage("Product deleted successfully.", "success");
+                await loadProducts();
+            } catch (error) {
+                showMessage(error.message, "error");
+            }
+        }
+
+        loadProducts();
+    </script>
+</body>
+</html>
