@@ -1,0 +1,60 @@
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  name: Runner
+
+stages:
+  - stage: Validate
+    displayName: "Terraform Validation and Security Scans"
+
+    jobs:
+      - job: TerraformValidation
+        displayName: "Validate Terraform Configuration"
+
+        steps:
+          - checkout: self
+            displayName: "Checkout Repository"
+
+          - bash: |
+              set -euo pipefail
+              terraform fmt -check -recursive
+            displayName: "Terraform Format Check"
+
+          - bash: |
+              set -euo pipefail
+              terraform init -backend=false -input=false
+            displayName: "Terraform Init (Backend Disabled)"
+
+          - bash: |
+              set -euo pipefail
+              terraform validate
+            displayName: "Terraform Validate"
+
+          - bash: |
+              set -euo pipefail
+
+              if [ -f ".tflint.hcl" ]; then
+                tflint --init
+              fi
+
+              tflint --recursive
+            displayName: "TFLint"
+
+          - bash: |
+              set -euo pipefail
+              tfsec . --minimum-severity HIGH
+            displayName: "tfsec Security Scan"
+
+          - bash: |
+              set -euo pipefail
+              trivy config --severity HIGH,CRITICAL --exit-code 1 .
+            displayName: "Trivy Configuration Scan"
