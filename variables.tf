@@ -237,3 +237,9 @@ variable "alert_email" {
   type        = string
   sensitive   = true
 }
+
+variable "enable_app_vmss_bootstrap" {
+  description = "Enable App VMSS bootstrap only after Key Vault secrets are populated"
+  type        = bool
+  default     = false
+}

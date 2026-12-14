@@ -16,7 +16,9 @@
 
 # Sensitive variable files
 *.auto.tfvars
+*.auto.tfvars.json
 secrets.tfvars
+secrets.tfvars.json
 
 # Crash logs
 crash.log
