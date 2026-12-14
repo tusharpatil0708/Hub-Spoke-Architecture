@@ -7,7 +7,18 @@ trigger:
 pool:
   name: Default
 
+variables:
+  - group: dev-krc-secrets
+
+  - name: azureServiceConnection
+    value: 'AzureHub&Spoke'
+
 stages:
+
+  # ==================================================
+  # STAGE 1: VALIDATION AND SECURITY SCANS
+  # ==================================================
+
   - stage: Validate
     displayName: "Terraform Validation and Security Scans"
 
@@ -17,11 +28,9 @@ stages:
 
         steps:
           - checkout: self
-            displayName: "Checkout Repository"
 
           - bash: |
               set -euo pipefail
-              terraform fmt -recursive
               terraform fmt -check -recursive
             displayName: "Terraform Format Check"
 
@@ -46,7 +55,6 @@ stages:
               fi
 
               tflint --init
-
               tflint --recursive --config "$CONFIG_FILE"
             displayName: "TFLint"
 
@@ -59,3 +67,136 @@ stages:
               set -euo pipefail
               trivy config --severity HIGH,CRITICAL --exit-code 1 .
             displayName: "Trivy Configuration Scan"
+
+
+  # ==================================================
+  # STAGE 2: TERRAFORM PLAN
+  # ==================================================
+
+  - stage: InfrastructurePlan
+    displayName: "Infrastructure - Terraform Plan"
+    dependsOn: Validate
+    condition: succeeded()
+
+    jobs:
+      - job: TerraformPlan
+        displayName: "Generate Terraform Plan"
+
+        steps:
+          - checkout: self
+
+          - task: AzureCLI@2
+            displayName: "Terraform Init and Plan"
+            inputs:
+              azureSubscription: '$(azureServiceConnection)'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+
+                terraform init -input=false
+
+                terraform plan \
+                  -input=false \
+                  -out=tfplan
+            env:
+              ARM_USE_CLI: 'true'
+
+              TF_VAR_sql_admin_username: $(SQL_ADMIN_USERNAME)
+              TF_VAR_sql_admin_password: $(SQL_ADMIN_PASSWORD)
+
+              TF_VAR_vm_admin_username: $(VM_ADMIN_USERNAME)
+              TF_VAR_vm_admin_password: $(VM_ADMIN_PASSWORD)
+
+              TF_VAR_alert_email: $(ALERT_EMAIL)
+
+              TF_VAR_enable_app_vmss_bootstrap: 'false'
+
+          - publish: $(System.DefaultWorkingDirectory)/tfplan
+            artifact: terraform-plan
+            displayName: "Publish Terraform Plan"
+
+
+  # ==================================================
+  # STAGE 3: MANUAL APPROVAL
+  # ==================================================
+
+  - stage: InfrastructureApproval
+    displayName: "Approve Infrastructure Deployment"
+    dependsOn: InfrastructurePlan
+    condition: succeeded()
+
+    jobs:
+      - job: ManualApproval
+        displayName: "Review Terraform Plan"
+        pool: server
+        timeoutInMinutes: 1440
+
+        steps:
+          - task: ManualValidation@1
+            timeoutInMinutes: 1440
+            inputs:
+              notifyUsers: ''
+              instructions: |
+                Review the Terraform plan artifact from the
+                InfrastructurePlan stage.
+
+                Approve only after verifying the proposed
+                Azure infrastructure changes.
+              onTimeout: reject
+
+
+  # ==================================================
+  # STAGE 4: TERRAFORM APPLY
+  # ==================================================
+
+  - stage: InfrastructureApply
+    displayName: "Infrastructure - Terraform Apply"
+    dependsOn: InfrastructureApproval
+    condition: succeeded()
+
+    jobs:
+      - job: TerraformApply
+        displayName: "Apply Terraform Infrastructure"
+
+        steps:
+          - checkout: self
+
+          - download: current
+            artifact: terraform-plan
+
+          - task: AzureCLI@2
+            displayName: "Terraform Apply"
+            inputs:
+              azureSubscription: '$(azureServiceConnection)'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+
+                PLAN_FILE="$(Pipeline.Workspace)/terraform-plan/tfplan"
+
+                if [ ! -f "$PLAN_FILE" ]; then
+                  echo "ERROR: Terraform plan artifact not found"
+                  exit 1
+                fi
+
+                terraform init -input=false
+
+                terraform apply \
+                  -input=false \
+                  "$PLAN_FILE"
+
+                rm -f "$PLAN_FILE"
+            env:
+              ARM_USE_CLI: 'true'
+
+              TF_VAR_sql_admin_username: $(SQL_ADMIN_USERNAME)
+              TF_VAR_sql_admin_password: $(SQL_ADMIN_PASSWORD)
+
+              TF_VAR_vm_admin_username: $(VM_ADMIN_USERNAME)
+              TF_VAR_vm_admin_password: $(VM_ADMIN_PASSWORD)
+
+              TF_VAR_alert_email: $(ALERT_EMAIL)
+
+              TF_VAR_enable_app_vmss_bootstrap: 'false'
