@@ -110,7 +110,7 @@ stages:
 
               TF_VAR_alert_email: $(ALERT_EMAIL)
 
-              TF_VAR_enable_app_vmss_bootstrap: 'True'
+              TF_VAR_enable_app_vmss_bootstrap: 'true'
 
           - publish: $(System.DefaultWorkingDirectory)/tfplan
             artifact: terraform-plan
@@ -199,4 +199,4 @@ stages:
 
               TF_VAR_alert_email: $(ALERT_EMAIL)
 
-              TF_VAR_enable_app_vmss_bootstrap: 'True'
+              TF_VAR_enable_app_vmss_bootstrap: 'true'
