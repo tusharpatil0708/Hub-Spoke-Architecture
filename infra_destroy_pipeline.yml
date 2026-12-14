@@ -4,7 +4,7 @@ pool:
   name: Default
 
 variables:
-  azureServiceConnection: 'terraform_manual_connection'
+  azureServiceConnection: 'AzureHub&Spoke'
   workingDirectory: '$(System.DefaultWorkingDirectory)'
 
 stages:
