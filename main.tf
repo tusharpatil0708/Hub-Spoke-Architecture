@@ -793,7 +793,7 @@ resource "azurerm_virtual_machine_scale_set_extension" "web_bootstrap" {
 # ---------------------------------------------------
 
 resource "azurerm_virtual_machine_scale_set_extension" "app_bootstrap" {
-  count = var.enable_app_vmss_bootstrap ? 1 : 0
+  count                        = var.enable_app_vmss_bootstrap ? 1 : 0
   name                         = "app-bootstrap"
   virtual_machine_scale_set_id = module.app_vmss.vmss_id
 

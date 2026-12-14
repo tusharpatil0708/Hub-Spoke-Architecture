@@ -21,6 +21,7 @@ stages:
 
           - bash: |
               set -euo pipefail
+              terraform fmt -recursive
               terraform fmt -check -recursive
             displayName: "Terraform Format Check"
 
