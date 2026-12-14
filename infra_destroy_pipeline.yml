@@ -1,0 +1,130 @@
+trigger: none
+
+pool:
+  name: Default
+
+variables:
+  azureServiceConnection: 'terraform_manual_connection'
+  workingDirectory: '$(System.DefaultWorkingDirectory)'
+
+stages:
+  - stage: Destroy_the_Infrastructure
+    displayName: 'Destroy Infrastructure Stage'
+    jobs:
+      - job: Terraform
+        displayName: 'Terraform Destroy'
+        steps:
+
+          - checkout: self
+            displayName: 'Checkout Repository Code'
+
+          - task: AzureCLI@2
+            displayName: 'Terraform Destroy with State Lock Recovery'
+            inputs:
+              azureSubscription: '$(azureServiceConnection)'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              workingDirectory: '$(workingDirectory)'
+              inlineScript: |
+                set -euo pipefail
+
+                echo "=========================================="
+                echo "Terraform initialization"
+                echo "=========================================="
+
+                terraform init -input=false
+
+                echo ""
+                echo "=========================================="
+                echo "Checking Terraform state lock"
+                echo "=========================================="
+
+                # Check the state lock without waiting for it.
+                set +e
+                LOCK_CHECK_OUTPUT=$(terraform plan -destroy -input=false -no-color -lock-timeout=0s 2>&1)
+                LOCK_CHECK_EXIT_CODE=$?
+                set -e
+
+                echo "$LOCK_CHECK_OUTPUT"
+
+                if [ "$LOCK_CHECK_EXIT_CODE" -eq 0 ]; then
+                  echo ""
+                  echo "No Terraform state lock detected."
+                else
+                  LOCK_ID=$(echo "$LOCK_CHECK_OUTPUT"                     | grep -oE '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'                     | head -n 1 || true)
+
+                  if echo "$LOCK_CHECK_OUTPUT" | grep -qiE                     "Error acquiring the state lock|state lock|state is locked|ConditionalCheckFailed|blob lease"; then
+
+                    if [ -z "$LOCK_ID" ]; then
+                      echo ""
+                      echo "ERROR: A Terraform state lock was detected, but the Lock ID could not be extracted."
+                      echo "The pipeline will stop rather than force-unlock an unknown lock."
+                      exit 1
+                    fi
+
+                    echo ""
+                    echo "=========================================="
+                    echo "Terraform state lock detected"
+                    echo "Lock ID: $LOCK_ID"
+                    echo "=========================================="
+                    echo "Force-unlocking the state lock..."
+
+                    terraform force-unlock -force "$LOCK_ID"
+
+                    echo ""
+                    echo "State lock unlocked."
+                    echo "Verifying that the state can now be locked..."
+
+                    set +e
+                    SECOND_CHECK_OUTPUT=$(terraform plan -destroy -input=false -no-color -lock-timeout=0s 2>&1)
+                    SECOND_CHECK_EXIT_CODE=$?
+                    set -e
+
+                    echo "$SECOND_CHECK_OUTPUT"
+
+                    if [ "$SECOND_CHECK_EXIT_CODE" -ne 0 ] &&                        echo "$SECOND_CHECK_OUTPUT" | grep -qiE                        "Error acquiring the state lock|state lock|state is locked|ConditionalCheckFailed|blob lease"; then
+                      echo ""
+                      echo "ERROR: Terraform state is still locked after force-unlock."
+                      exit 1
+                    fi
+
+                    if [ "$SECOND_CHECK_EXIT_CODE" -ne 0 ]; then
+                      echo ""
+                      echo "The lock was removed, but the destroy plan failed for another reason."
+                      exit "$SECOND_CHECK_EXIT_CODE"
+                    fi
+
+                    echo "State lock check passed."
+                  else
+                    echo ""
+                    echo "ERROR: Terraform plan failed, but this does not appear to be a state-lock issue."
+                    echo "The pipeline will stop without force-unlocking."
+                    exit "$LOCK_CHECK_EXIT_CODE"
+                  fi
+                fi
+
+                echo ""
+                echo "=========================================="
+                echo "Running Terraform destroy"
+                echo "=========================================="
+
+                # Stream output directly so the Azure DevOps job does not
+                # appear stuck while terraform destroy is running.
+                set +e
+                terraform destroy -auto-approve -input=false -no-color 2>&1 | tee terraform-destroy-output.log
+                DESTROY_EXIT_CODE=${PIPESTATUS[0]}
+                set -e
+
+                echo ""
+                echo "Terraform destroy exit code: $DESTROY_EXIT_CODE"
+
+                if [ "$DESTROY_EXIT_CODE" -ne 0 ]; then
+                  echo ""
+                  echo "Terraform destroy failed."
+                  exit "$DESTROY_EXIT_CODE"
+                fi
+
+                echo ""
+                echo "=========================================="
+                echo "Terraform destroy completed successfully"
+                echo "=========================================="
