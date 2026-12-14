@@ -4,11 +4,6 @@ trigger:
     include:
       - main
 
-pr:
-  branches:
-    include:
-      - main
-
 pool:
   name: Default
 
@@ -42,11 +37,16 @@ stages:
           - bash: |
               set -euo pipefail
 
-              if [ -f ".tflint.hcl" ]; then
-                tflint --init
+              CONFIG_FILE="$(System.DefaultWorkingDirectory)/.tflint.hcl"
+
+              if [ ! -f "$CONFIG_FILE" ]; then
+                echo "ERROR: .tflint.hcl not found"
+                exit 1
               fi
 
-              tflint --recursive
+              tflint --init
+
+              tflint --recursive --config "$CONFIG_FILE"
             displayName: "TFLint"
 
           - bash: |
